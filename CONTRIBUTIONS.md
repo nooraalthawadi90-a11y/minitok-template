@@ -17,6 +17,6 @@ report sections). The shares must sum to 100%.
 
 | Member | Main contributions | Approx. share |
 |---|---|---|
-| Noora Salah Althawadi | A1 spec loader, A2 regex parser, automata.py (simulate for NFA and eps_closure) <-- the healper functions | 50%|
+| Noora Salah Althawadi | A1 spec loader, A2 regex parser, A3 automata.py (simulate for NFA and eps_closure) <-- the healper functions | 50%|
 | Nadia Eyad Abdullatif | A3 (simulate for DFA, determinization, build_token_dfa), A4 (scanner, command-line interface) | 50% |
 
