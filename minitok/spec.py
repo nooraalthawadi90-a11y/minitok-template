@@ -86,5 +86,93 @@ def load_spec(source: str | Path) -> TokenSpec:
     Returns a TokenSpec preserving the declared order (order defines
     priority for maximal-munch tie-breaking: earlier = higher priority).
     """
-    # TODO(PART A1): implement
+    if type(source) == str:
+        clear = source.strip()
+        if clear == "" or clear[0] not in "{[":
+            with open(source, "r", encoding="utf-8") as file:
+                text = file.read()
+        else:
+            text = source
+
+    elif isinstance(source, Path):
+        with open(source, "r", encoding="utf-8") as file:
+            text = file.read()
+
+    else:
+        raise SpecError("Source must be a file or JSON string")
+
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        raise SpecError("Malformed JSON")
+
+    if type(data) != dict:
+        raise SpecError("Must be a JSON object")
+
+    if "tokens" not in data or type(data["tokens"]) != list or len(data["tokens"]) == 0:
+        raise SpecError("Missing or empty 'tokens' list")
+
+    seen = set()
+    valid_tokens = []
+
+    for item in data["tokens"]:
+        if type(item) != dict:
+            raise SpecError("Each token entry must be a JSON object")
+
+        if "name" in item and type(item["name"]) == str and item["name"] != "":
+            if item["name"] in seen:
+                raise SpecError("Duplicate token names")
+            else:
+                seen.add(item["name"])
+        else:
+            raise SpecError("Invalid token name (not a string) or empty")
+
+        if "regex" in item and type(item["regex"]) == str and item["regex"] != "":
+            regex = item["regex"]
+            i = 0
+            counter = 0
+            rlength = len(regex)
+            while i < rlength:
+                if regex[i] == "\\":
+                    if i + 1 >= rlength:
+                        raise SpecError("Trailing backslash in regex")
+                    i += 2
+                    continue
+
+                elif regex[i] == "(":
+                    counter += 1
+                    if i + 1 < rlength and regex[i + 1] == ")":
+                        raise SpecError("Empty group () is not allowed")
+
+                elif regex[i] == ")":
+                    counter -= 1
+                    if counter < 0:
+                        raise SpecError("Unbalanced parentheses")
+
+                elif regex[i] == "<":
+                    j = i + 1
+                    while j < rlength and regex[j].isalpha():
+                        j += 1
+                    if j > i + 1 and j < rlength and regex[j] == ">":
+                        tag = regex[i:j + 1]
+                        if tag not in ("<letter>", "<digit>"):
+                            raise SpecError(f"Unknown shorthand class: {tag}")
+                        i = j + 1
+                        continue
+
+                i += 1
+
+            if counter != 0:
+                raise SpecError("Unbalanced parentheses")
+        else:
+            raise SpecError("Missing or empty regex string")
+
+        skip = item.get("skip", False)
+        if type(skip) != bool:
+            raise SpecError("Skip is not a boolean")
+
+        valid_tokens.append(TokenClass(name=item["name"], regex=item["regex"], skip=skip))
+
+    return TokenSpec(tokens=valid_tokens)
+
     raise NotImplementedError("load_spec is not implemented yet (Part A1)")
