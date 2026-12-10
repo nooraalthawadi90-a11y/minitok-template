@@ -8,7 +8,7 @@ A token specification is a JSON object:
     {"name": "FLOAT", "regex": "<digit>*.<digit>*", "skip": false},
     {"name": "INT",   "regex": "<digit>*",          "skip": false},
     {"name": "IDENT", "regex": "<letter>|<letter>(<letter>|<digit>|_)*", "skip": false},
-    {"name": "OP",    "regex": "==|=|\\+|\\-|\\*|/|<|>", "skip": false}
+    {"name": "OP",    "regex": "==|=|\+|\-|\*|/|<|>", "skip": false}
   ]
 }
 
@@ -44,6 +44,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .regex_compiler import RegexSyntaxError, compile_regex
 
 
 class SpecError(ValueError):
@@ -86,5 +88,65 @@ def load_spec(source: str | Path) -> TokenSpec:
     Returns a TokenSpec preserving the declared order (order defines
     priority for maximal-munch tie-breaking: earlier = higher priority).
     """
-    # TODO(PART A1): implement
-    raise NotImplementedError("load_spec is not implemented yet (Part A1)")
+    if isinstance(source, Path):
+        try:
+            with open(source, "r", encoding="utf-8") as file:
+                text = file.read()
+        except OSError as e:
+            raise SpecError(f"Cannot read spec file: {e}")
+    elif type(source) == str:
+        clear = source.strip()
+        if clear == "" or clear[0] != "{":
+            try:
+                with open(source, "r", encoding="utf-8") as file:
+                    text = file.read()
+            except OSError as e:
+                raise SpecError(f"Cannot read spec file: {e}")
+        else:
+            text = source
+    else:
+        raise SpecError("Source must be a file path or JSON string")
+
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        raise SpecError("Malformed JSON")
+
+    if type(data) != dict:
+        raise SpecError("Must be a JSON object")
+
+    if "tokens" not in data or type(data["tokens"]) != list or len(data["tokens"]) == 0:
+        raise SpecError("Missing or empty 'tokens' list")
+
+    seen = set()
+    valid_tokens = []
+
+    for item in data["tokens"]:
+        if type(item) != dict:
+            raise SpecError("Each token entry must be a JSON object")
+
+        if "name" in item and type(item["name"]) == str and item["name"] != "":
+            if item["name"] in seen:
+                raise SpecError("Duplicate token names")
+            seen.add(item["name"])
+        else:
+            raise SpecError("Invalid token name (not a string) or empty")
+
+        if "regex" in item and type(item["regex"]) == str and item["regex"] != "":
+            regex = item["regex"]
+            try:
+                nfa = compile_regex(regex)
+            except RegexSyntaxError as e:
+                raise SpecError(f"Invalid regex in token {item['name']}: {e}")
+            if nfa.simulate(""):
+                raise SpecError(f"Regex for token {item['name']} must not match empty string")
+        else:
+            raise SpecError("Missing or empty regex string")
+
+        skip = item.get("skip", False)
+        if type(skip) != bool:
+            raise SpecError("Skip is not a boolean")
+
+        valid_tokens.append(TokenClass(name=item["name"], regex=item["regex"], skip=skip))
+
+    return TokenSpec(tokens=valid_tokens)
