@@ -1,0 +1,48 @@
+def scan(dfa: DFA, spec: "TokenSpec", text: str) -> list[Token]:
+    token_list = []
+    position = 0
+    skipped = set()
+
+    for token in spec.tokens:
+        if token.skip:
+            skipped.add(token.name)
+
+    while position < len(text):
+        token_start = position
+        current = dfa.start
+        cursor = position
+        last_label = None
+        last_end = None
+
+        while cursor < len(text):
+            transition = dfa.transitions[current]
+            if text[cursor] in transition:
+                current = transition[text[cursor]]
+                cursor += 1
+
+                if current in dfa.accepts:
+                    last_label = dfa.accepts[current]
+                    last_end = cursor
+            else:
+                break
+
+        if last_label is None:
+            raise ScanError("No token match", token_start)
+        else:
+            if last_label not in skipped:
+                token_list.append(
+                    Token(last_label, text[token_start:last_end], token_start)
+                )
+            position = last_end
+
+    return token_list
+
+
+The scan function reads text and uses a DFA to find tokens. It starts at the starting position and follows
+the transitions through the input and rememberrs the longest section that reaches an accepting state. If it
+does not find a token it raises a ScanError, if it finds one with a class skip it skips it, otherwise it add 
+the token.
+
+The identifier calculate_total_amount is unusually long, while 1234567890 and 3.14159 show how each tokenizer 
+handles numbers. The rare word antidisestablishmentarianism may be split into smaller pieces. The emoji 🙂 
+and 🚀 are included to compare whether each tokenizer treats them as one token or several.
